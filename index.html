@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CKD 報表數據綜合儀表板</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- 引入 Chart.js 圖表套件 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- 引入 Chart.js DataLabels 外掛 -->
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
+    
+    <style>
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background: #f3f4f6;
+        }
+        
+        .card {
+            background-color: white;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            padding: 1.5rem;
+            transition: transform 0.2s ease-in-out;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .card:hover {
+            transform: translateY(-2px);
+        }
+
+        .chart-container {
+            position: relative;
+            flex-grow: 1;
+            min-height: 250px;
+            width: 100%;
+        }
+
+        #loadingOverlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+            flex-direction: column;
+        }
+
+        .section-title {
+            display: flex;
+            align-items: center;
+            margin-top: 2.5rem;
+            margin-bottom: 1.5rem;
+            color: #0f766e; /* teal-700 */
+        }
+        .section-title::after {
+            content: "";
+            flex-grow: 1;
+            height: 2px;
+            background: #ccfbf1; /* teal-100 */
+            margin-left: 1rem;
+        }
+    </style>
+</head>
+<body class="text-gray-800 antialiased min-h-screen pb-12">
+
+    <!-- 載入中畫面 -->
+    <div id="loadingOverlay">
+        <svg class="animate-spin h-12 w-12 text-teal-600 mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p class="text-lg font-medium text-teal-800">資料載入中，請稍候...</p>
+    </div>
+
+    <!-- 導覽列 -->
+    <nav class="bg-gradient-to-r from-teal-700 to-cyan-600 text-white shadow-lg py-4 px-6 sticky top-0 z-40">
+        <div class="max-w-[1400px] mx-auto flex flex-col sm:flex-row justify-between items-center">
+            <h1 class="text-2xl font-bold flex items-center mb-4 sm:mb-0">
+                <svg class="w-7 h-7 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
+                CKD 報表數據綜合儀表板
+            </h1>
+            <div class="flex items-center space-x-3 bg-white/20 p-2 rounded-lg">
+                <label for="monthFilter" class="text-sm font-medium">資料月份：</label>
+                <select id="monthFilter" class="bg-white text-gray-800 text-sm rounded-md border-0 py-1.5 px-3 focus:ring-2 focus:ring-teal-300">
+                    <option value="all">全部月份 (All)</option>
+                </select>
+                <button onclick="fetchData()" class="ml-2 hover:bg-white/30 p-1.5 rounded transition" title="重新整理資料">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- 儀表板主要內容 -->
+    <main class="max-w-[1400px] mx-auto p-4 sm:p-6 lg:p-8">
+        
+        <!-- ================= 頂部摘要數據卡片 ================= -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mb-8">
+            <div class="card border-l-4 border-blue-500 bg-blue-50/30">
+                <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">全部輸入人次 (含新舊案)</h3>
+                <div class="flex items-end">
+                    <p class="text-4xl font-bold text-gray-800" id="stat-totalAll">0</p>
+                    <span class="ml-2 text-gray-500 mb-1">人次</span>
+                </div>
+            </div>
+            <div class="card border-l-4 border-yellow-500 bg-yellow-50/30">
+                <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">照會營養師總計</h3>
+                <div class="flex items-end">
+                    <p class="text-4xl font-bold text-gray-800" id="stat-dietitianAll">0</p>
+                    <span class="ml-2 text-gray-500 mb-1">人次</span>
+                </div>
+            </div>
+            <div class="card border-l-4 border-teal-500 bg-teal-50/30">
+                <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-1">新案人數</h3>
+                <div class="flex items-end">
+                    <p class="text-4xl font-bold text-teal-700" id="stat-totalNew">0</p>
+                    <span class="ml-2 text-gray-500 mb-1">人</span>
+                </div>
+            </div>
+        </div>
+        
+        <div id="noNewCaseAlert" class="hidden mb-6 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded shadow-sm">
+            <div class="flex">
+                <div class="flex-shrink-0">
+                    <svg class="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd" /></svg>
+                </div>
+                <div class="ml-3">
+                    <p class="text-sm text-yellow-700 font-bold">溫馨提示：所選月份中找不到「新案」的資料！</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= 區塊一：新案詳細分析 (New Cases Only) ================= -->
+        <h2 class="section-title text-xl font-bold">
+            <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z"></path></svg>
+            新案各別統計分析
+        </h2>
+        
+        <!-- 新案 Row 1: 年齡與分級 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 border-b pb-2">年齡分佈</h2>
+                <div class="chart-container">
+                    <canvas id="ageChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 border-b pb-2">CKD 分級 (Stage) 佔比</h2>
+                <div class="chart-container">
+                    <canvas id="stageChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 新案 Row 2: 危機因子與性別 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <div class="card lg:col-span-2">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 border-b pb-2">新收案之危險因子統計 (包含高危機族群)</h2>
+                <div class="chart-container">
+                    <canvas id="riskChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 border-b pb-2">性別比例</h2>
+                <div class="chart-container">
+                    <canvas id="genderChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- 新案 Row 3: 醫師、轉介與原發 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-10">
+            <div class="card">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 border-b pb-2">主治醫師收案統計</h2>
+                <div class="chart-container">
+                    <canvas id="doctorChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 border-b pb-2">收案原發統計</h2>
+                <div class="chart-container">
+                    <canvas id="primaryCauseChart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2 class="text-lg font-bold text-gray-700 mb-4 border-b pb-2">他科轉介統計</h2>
+                <div class="chart-container">
+                    <canvas id="referralChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= 區塊二：衛教指導項目統計 (Stage 1-5) ================= -->
+        <h2 class="section-title text-xl font-bold">
+            <svg class="w-6 h-6 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9.5a2.5 2.5 0 00-2.5-2.5H15M9 11l3 3L22 4"></path></svg>
+            所有衛教項目各項統計 (包含所有輸入人次)
+        </h2>
+        
+        <!-- Stage 1 & 2 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card">
+                <h2 class="text-lg font-bold text-teal-700 mb-4 border-b pb-2">Stage 1 護理指導統計</h2>
+                <div class="chart-container" style="min-height: 300px;">
+                    <canvas id="nursingStage1Chart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2 class="text-lg font-bold text-teal-700 mb-4 border-b pb-2">Stage 2 護理指導統計</h2>
+                <div class="chart-container" style="min-height: 300px;">
+                    <canvas id="nursingStage2Chart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stage 3 & 4 -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+            <div class="card">
+                <h2 class="text-lg font-bold text-teal-700 mb-4 border-b pb-2">Stage 3 護理指導統計</h2>
+                <div class="chart-container" style="min-height: 300px;">
+                    <canvas id="nursingStage3Chart"></canvas>
+                </div>
+            </div>
+            <div class="card">
+                <h2 class="text-lg font-bold text-teal-700 mb-4 border-b pb-2">Stage 4 護理指導統計</h2>
+                <div class="chart-container" style="min-height: 300px;">
+                    <canvas id="nursingStage4Chart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stage 5 -->
+        <div class="grid grid-cols-1 gap-6">
+            <div class="card">
+                <h2 class="text-lg font-bold text-teal-700 mb-4 border-b pb-2">Stage 5 護理指導統計</h2>
+                <div class="chart-container" style="min-height: 300px;">
+                    <canvas id="nursingStage5Chart"></canvas>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <script>
+        // 註冊 Chart.js DataLabels 外掛
+        Chart.register(ChartDataLabels);
+        
+        // 設定圖表通用屬性
+        Chart.defaults.font.family = "'Noto Sans TC', sans-serif";
+        Chart.defaults.color = '#4b5563'; 
+        Chart.defaults.plugins.datalabels.color = '#374151';
+        Chart.defaults.plugins.datalabels.font = { weight: 'bold' };
+        Chart.defaults.plugins.datalabels.formatter = Math.round;
+        // 數值為 0 不顯示標籤
+        Chart.defaults.plugins.datalabels.display = function(context) {
+            return context.dataset.data[context.dataIndex] > 0;
+        };
+
+        // 您所提供的最新 Apps Script API 網址
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwKOh5rfNFpo4hY9eo6hUbyNs6RHaujzxu-VKNYRmkvcygis2pW63FjizZ0QP4vdTbL/exec";
+        
+        let allRawData = []; 
+        let chartInstances = {}; 
+
+        // 智慧抓取工具 (Fuzzy Match) - 優先找完全符合的，再來找模糊比對
+        function getVal(row, keywords) {
+            if (!row) return undefined;
+            const keys = Object.keys(row);
+            
+            // 優先：完全比對 (去除空白與大小寫)，避免相似欄位干擾 (如「填表時間」干擾「日期」)
+            for (let kw of keywords) {
+                const normalizedKw = kw.toLowerCase().replace(/\s/g, '');
+                for (let k of keys) {
+                    const normalizedKey = k.toLowerCase().replace(/\s/g, '');
+                    if (normalizedKey === normalizedKw) {
+                        return row[k];
+                    }
+                }
+            }
+            
+            // 其次：模糊包含比對
+            for (let kw of keywords) {
+                const normalizedKw = kw.toLowerCase().replace(/\s/g, '');
+                for (let k of keys) {
+                    const normalizedKey = k.toLowerCase().replace(/\s/g, '');
+                    if (normalizedKey.includes(normalizedKw)) {
+                        return row[k];
+                    }
+                }
+            }
+            return undefined;
+        }
+
+        // 解決時區偏差與日期格式轉換的工具
+        function extractYearMonth(dateValue) {
+            if (!dateValue) return null;
+            
+            // 處理 Google 試算表可能回傳的 ISO 時間字串 (會因為時區差導致日期少一天，如 6/1 變成 5/31)
+            // 將其丟入 Date 物件解析，瀏覽器會自動轉換回本地正確時區
+            const d = new Date(dateValue);
+            if (!isNaN(d.getTime())) {
+                const year = d.getFullYear();
+                const month = String(d.getMonth() + 1).padStart(2, '0');
+                return `${year}-${month}`; // 輸出標準 YYYY-MM
+            }
+            
+            // 如果無法解析為標準時間（例如手填特殊格式），做最後的字串切割退路
+            let str = String(dateValue).replace(/\//g, '-');
+            if (str.length >= 7) {
+                return str.substring(0, 7);
+            }
+            return null;
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            fetchData();
+            document.getElementById('monthFilter').addEventListener('change', (e) => {
+                updateDashboard(e.target.value);
+            });
+        });
+
+        async function fetchData() {
+            document.getElementById('loadingOverlay').style.display = 'flex';
+            try {
+                const fetchUrl = `${GOOGLE_SCRIPT_URL}?action=getData`;
+                const response = await fetch(fetchUrl, { method: 'GET', redirect: 'follow' });
+                const textResult = await response.text();
+                let result;
+
+                try {
+                    result = JSON.parse(textResult);
+                } catch (parseError) {
+                    throw new Error(`無法解析回傳資料，請確認 Apps Script 已部署最新版。\n回應摘要: ${textResult.substring(0, 50)}...`);
+                }
+                
+                if (result.status === 'success') {
+                    allRawData = result.data || [];
+                    generateMonthOptions(allRawData);
+                    const selectedMonth = document.getElementById('monthFilter').value;
+                    updateDashboard(selectedMonth);
+                } else {
+                    alert("資料載入錯誤: " + result.message);
+                }
+            } catch (error) {
+                console.error("Fetch Error:", error);
+                alert(error.message);
+            } finally {
+                document.getElementById('loadingOverlay').style.display = 'none';
+            }
+        }
+
+        function generateMonthOptions(data) {
+            const selectEl = document.getElementById('monthFilter');
+            selectEl.innerHTML = '<option value="all">全部月份 (All)</option>';
+            const monthsSet = new Set();
+            data.forEach(row => {
+                // 強制優先鎖定 B 欄的「日期」
+                let rawDate = row['日期']; 
+                if (rawDate === undefined) rawDate = getVal(row, ['日期']);
+                
+                const ym = extractYearMonth(rawDate);
+                if (ym) {
+                    monthsSet.add(ym);
+                }
+            });
+            const sortedMonths = Array.from(monthsSet).sort().reverse();
+            sortedMonths.forEach(ym => {
+                const option = document.createElement('option');
+                option.value = ym;
+                option.textContent = ym;
+                selectEl.appendChild(option);
+            });
+        }
+
+        function updateDashboard(monthStr) {
+            let filteredAllData = allRawData;
+            if (monthStr !== 'all') {
+                filteredAllData = allRawData.filter(row => {
+                    // 同步強制鎖定 B 欄的「日期」做為過濾條件
+                    let rawDate = row['日期']; 
+                    if (rawDate === undefined) rawDate = getVal(row, ['日期']);
+                    
+                    const ym = extractYearMonth(rawDate);
+                    return ym === monthStr;
+                });
+            }
+            
+            let newCasesData = filteredAllData.filter(row => {
+                const isNewVal = String(getVal(row, ['是否新案', '是否為新案', '新案', 'isNewCase']) || '').trim();
+                return isNewVal === '是' || isNewVal.toLowerCase() === 'true' || isNewVal === '1';
+            });
+            
+            const alertBox = document.getElementById('noNewCaseAlert');
+            if (newCasesData.length === 0 && filteredAllData.length > 0) {
+                alertBox.classList.remove('hidden');
+            } else {
+                alertBox.classList.add('hidden');
+            }
+            
+            calculateStats(filteredAllData, newCasesData);
+            renderNursingCharts(filteredAllData); // 全部的衛教統計(分 1~5 Stage)
+            renderNewCasesCharts(newCasesData); // 新案各項統計
+        }
+
+        function calculateStats(allData, newData) {
+            document.getElementById('stat-totalAll').textContent = allData.length;
+            document.getElementById('stat-dietitianAll').textContent = allData.filter(r => {
+                const d = String(getVal(r, ['照會營養師', '營養師']) || '').trim();
+                return d === '有' || d === '是';
+            }).length;
+            document.getElementById('stat-totalNew').textContent = newData.length;
+        }
+
+        function destroyChart(chartId) {
+            if(chartInstances[chartId]) chartInstances[chartId].destroy();
+        }
+
+        // ================= 繪製：分階段護理指導 (所有建檔人次) =================
+        function renderNursingCharts(allData) {
+            // 處理與繪圖的共用函數
+            const processStageNursing = (stageKeywords, chartId, barColor) => {
+                const nursingCounts = {};
+                allData.forEach(row => {
+                    const itemsStr = String(getVal(row, stageKeywords) || '');
+                    if (itemsStr && itemsStr !== 'undefined') {
+                        // 利用換行符號或逗號切割
+                        itemsStr.split(/[\n]/).forEach(item => {
+                            const trimItem = item.trim();
+                            if (trimItem) nursingCounts[trimItem] = (nursingCounts[trimItem] || 0) + 1;
+                        });
+                    }
+                });
+                
+                const sortedNursing = Object.entries(nursingCounts).sort((a,b) => b[1] - a[1]);
+                
+                destroyChart(chartId);
+                chartInstances[chartId] = new Chart(document.getElementById(chartId), {
+                    type: 'bar',
+                    data: {
+                        labels: sortedNursing.map(d => d[0].length > 25 ? d[0].substring(0, 25) + '...' : d[0]),
+                        datasets: [{ label: '執行人次', data: sortedNursing.map(d => d[1]), backgroundColor: barColor, borderRadius: 4 }]
+                    },
+                    options: { 
+                        indexAxis: 'y', 
+                        responsive: true, 
+                        maintainAspectRatio: false, 
+                        plugins: { legend: { display: false } }, 
+                        scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } } 
+                    }
+                });
+            };
+
+            // 針對資料表中的分開的欄位擷取繪圖
+            processStageNursing(['Stage 1 護理指導', 'stage1'], 'nursingStage1Chart', '#2dd4bf'); // teal-400
+            processStageNursing(['Stage 2 護理指導', 'stage2'], 'nursingStage2Chart', '#38bdf8'); // sky-400
+            processStageNursing(['Stage 3 護理指導', 'stage3'], 'nursingStage3Chart', '#fbbf24'); // amber-400
+            processStageNursing(['Stage 4 護理指導', 'stage4'], 'nursingStage4Chart', '#f87171'); // red-400
+            processStageNursing(['Stage 5 護理指導', 'stage5'], 'nursingStage5Chart', '#a78bfa'); // violet-400
+        }
+
+        // ================= 繪製：新案專屬圖表 =================
+        function renderNewCasesCharts(newData) {
+            
+            // 1. 年齡分佈 (自動分 5 級距)
+            const ageBuckets = { '<20歲':0, '20≧~<45歲':0, '45≧~<65歲':0, '65≧~<75歲':0, '≧75歲':0 };
+            newData.forEach(row => {
+                const ageStr = String(getVal(row, ['年齡區間', '年齡', 'age']) || '').trim();
+                
+                // 如果是字串格式直接判斷
+                if (ageStr.includes('<20') || ageStr.includes('小於20')) ageBuckets['<20歲']++;
+                else if (ageStr.includes('20') && ageStr.includes('45')) ageBuckets['20≧~<45歲']++;
+                else if (ageStr.includes('45') && ageStr.includes('65')) ageBuckets['45≧~<65歲']++;
+                else if (ageStr.includes('65') && ageStr.includes('75')) ageBuckets['65≧~<75歲']++;
+                else if (ageStr.includes('≧75') || ageStr.includes('>75')) ageBuckets['≧75歲']++;
+                else {
+                    // 若是純數字，則進行數值轉換後分類
+                    const ageNum = parseInt(ageStr);
+                    if (!isNaN(ageNum)) {
+                        if (ageNum < 20) ageBuckets['<20歲']++;
+                        else if (ageNum >= 20 && ageNum < 45) ageBuckets['20≧~<45歲']++;
+                        else if (ageNum >= 45 && ageNum < 65) ageBuckets['45≧~<65歲']++;
+                        else if (ageNum >= 65 && ageNum < 75) ageBuckets['65≧~<75歲']++;
+                        else if (ageNum >= 75) ageBuckets['≧75歲']++;
+                    }
+                }
+            });
+
+            destroyChart('age');
+            chartInstances.age = new Chart(document.getElementById('ageChart'), {
+                type: 'bar',
+                data: { labels: Object.keys(ageBuckets), datasets: [{ label: '人數', data: Object.values(ageBuckets), backgroundColor: '#8b5cf6', borderRadius: 4 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+            });
+
+            // 2. CKD Stage
+            const stageCounts = { 'Stage 1':0, 'Stage 2':0, 'Stage 3':0, 'Stage 4':0, 'Stage 5':0, '未填':0 };
+            newData.forEach(row => {
+                const s = String(getVal(row, ['分級', 'stage']) || '').trim();
+                let stageNum = null;
+                if (s && s !== 'undefined' && s !== 'null') {
+                    if (s.match(/[1１一]/)) stageNum = 1;
+                    else if (s.match(/[2２二]/)) stageNum = 2;
+                    else if (s.match(/[3３三]/)) stageNum = 3;
+                    else if (s.match(/[4４四]/)) stageNum = 4;
+                    else if (s.match(/[5５五]/)) stageNum = 5;
+                }
+                if (stageNum !== null) stageCounts['Stage ' + stageNum]++;
+                else stageCounts['未填']++;
+            });
+
+            destroyChart('stage');
+            chartInstances.stage = new Chart(document.getElementById('stageChart'), {
+                type: 'doughnut',
+                data: { 
+                    labels: Object.keys(stageCounts), 
+                    datasets: [{ 
+                        data: Object.values(stageCounts), 
+                        backgroundColor: ['#4ade80', '#fbbf24', '#fb923c', '#f87171', '#991b1b', '#e5e7eb'], 
+                        borderWidth: 1 
+                    }] 
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right' } } }
+            });
+
+            // 3. 危機因子
+            const riskCounts = {};
+            const standardRisks = ['高血壓', '高膽固醇', '糖尿病', '抽菸', '喝酒', '痛風', '惡性腫瘤', '慢性肝病', '心臟血管疾病'];
+            standardRisks.forEach(opt => riskCounts[opt] = 0); // 預設歸零
+            
+            newData.forEach(row => {
+                const risks = String(getVal(row, ['新收案危險因子', '危險']) || '');
+                if (risks && risks !== 'undefined') {
+                    risks.split(/[、,，\n/]/).forEach(r => {
+                        const trimR = r.trim();
+                        if (trimR) {
+                            let matched = false;
+                            for (let opt of standardRisks) {
+                                if (trimR.includes(opt)) {
+                                    riskCounts[opt]++;
+                                    matched = true;
+                                    break;
+                                }
+                            }
+                            if (!matched) riskCounts[trimR] = (riskCounts[trimR] || 0) + 1;
+                        }
+                    });
+                }
+            });
+            const sortedRisks = Object.entries(riskCounts).sort((a, b) => b[1] - a[1]);
+
+            destroyChart('risk');
+            chartInstances.risk = new Chart(document.getElementById('riskChart'), {
+                type: 'bar',
+                data: { labels: sortedRisks.map(d => d[0]), datasets: [{ label: '人數', data: sortedRisks.map(d => d[1]), backgroundColor: '#ef4444', borderRadius: 4 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false }, datalabels: { display: true, align: 'end', anchor: 'end' } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 }, suggestedMax: sortedRisks.length > 0 ? Math.max(...sortedRisks.map(d => d[1])) + 2 : 5 } } }
+            });
+
+            // 4. 性別
+            const genderCounts = { '男':0, '女':0, '未填':0 };
+            newData.forEach(row => {
+                const g = String(getVal(row, ['性別', '男女', 'gender']) || '').trim().toLowerCase();
+                if (g === '男' || g.includes('男') || g === 'male') genderCounts['男']++;
+                else if (g === '女' || g.includes('女') || g === 'female') genderCounts['女']++;
+                else genderCounts['未填']++;
+            });
+            
+            destroyChart('gender');
+            chartInstances.gender = new Chart(document.getElementById('genderChart'), {
+                type: 'pie',
+                data: { labels: ['男', '女', '未填'], datasets: [{ data: Object.values(genderCounts), backgroundColor: ['#3b82f6', '#ec4899', '#e5e7eb'], borderWidth: 1 }] },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+
+            // 5. 原發 (單項獨立統計)
+            const primaryOptions = ['慢性腎絲球腎炎', '糖尿病', '高血壓', '泌尿系統疾病', '慢性腎間質腎炎', '遺傳性腎臟疾病', '痛風性腎病變', '免疫性疾病', '其他'];
+            const primaryCounts = {};
+            primaryOptions.forEach(opt => primaryCounts[opt] = 0);
+
+            newData.forEach(row => {
+                const p = String(getVal(row, ['收案原發', '原發']) || '').trim();
+                let matched = false;
+                if (p && p !== 'undefined' && p !== 'null') {
+                    for (let opt of primaryOptions) {
+                        if (p.includes(opt)) {
+                            primaryCounts[opt]++;
+                            matched = true;
+                            break;
+                        }
+                    }
+                    if (!matched && p.length > 0) primaryCounts['其他']++;
+                }
+            });
+            const sortedPrimary = Object.entries(primaryCounts).sort((a,b) => b[1] - a[1]);
+
+            destroyChart('primaryCause');
+            chartInstances.primaryCause = new Chart(document.getElementById('primaryCauseChart'), {
+                type: 'bar',
+                data: { labels: sortedPrimary.map(d => d[0]), datasets: [{ label: '人數', data: sortedPrimary.map(d => d[1]), backgroundColor: '#f59e0b', borderRadius: 4 }] },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+            });
+
+            // 6. 醫師
+            const docCounts = {};
+            newData.forEach(row => {
+                let doc = String(getVal(row, ['醫師', '醫生']) || '').trim();
+                if(!doc || doc === 'undefined') doc = '未指定';
+                docCounts[doc] = (docCounts[doc] || 0) + 1;
+            });
+            const sortedDocs = Object.entries(docCounts).sort((a,b) => b[1] - a[1]);
+
+            destroyChart('doctor');
+            chartInstances.doctor = new Chart(document.getElementById('doctorChart'), {
+                type: 'bar',
+                data: { labels: sortedDocs.map(d => d[0]), datasets: [{ label: '人數', data: sortedDocs.map(d => d[1]), backgroundColor: '#14b8a6', borderRadius: 4 }] },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+            });
+
+            // 7. 轉介
+            const refCounts = {};
+            newData.forEach(row => {
+                let ref = String(getVal(row, ['轉介', '他科']) || '').trim();
+                if(!ref || ref === 'undefined') ref = '未填/無';
+                refCounts[ref] = (refCounts[ref] || 0) + 1;
+            });
+            const sortedRef = Object.entries(refCounts).sort((a,b) => b[1] - a[1]);
+
+            destroyChart('referral');
+            chartInstances.referral = new Chart(document.getElementById('referralChart'), {
+                type: 'bar',
+                data: { labels: sortedRef.map(d => d[0].replace('科', '')), datasets: [{ label: '人數', data: sortedRef.map(d => d[1]), backgroundColor: '#8b5cf6', borderRadius: 4 }] },
+                options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { stepSize: 1 } } } }
+            });
+        }
+    </script>
+</body>
+</html>
